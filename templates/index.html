@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Personal Expense Tracker & Analytics Dashboard</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div>
+        <h1>Personal Expense Tracker & Analytics</h1>
+        <p class="subtitle">Flask + Pandas + Matplotlib + CSV Storage</p>
+      </div>
+      <div>
+        <a href="{{ url_for('export_csv') }}" class="btn btn-outline">Download CSV</a>
+      </div>
+    </header>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="alerts">
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category }}">{{ message }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    <section class="kpi-grid">
+      <div class="card">
+        <div class="kpi-label">Total Spend</div>
+        <div class="kpi-value">₹{{ "{:,.2f}".format(metrics.total_spend) }}</div>
+        <div class="kpi-sub">{{ metrics.transaction_count }} transactions</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Average Expense</div>
+        <div class="kpi-value">₹{{ "{:,.2f}".format(metrics.avg_expense) }}</div>
+        <div class="kpi-sub">Per transaction</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Top Category</div>
+        <div class="kpi-value">{{ metrics.top_category }}</div>
+        <div class="kpi-sub">₹{{ "{:,.2f}".format(metrics.top_category_amount) }}</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Largest Single Expense</div>
+        <div class="kpi-value">₹{{ "{:,.2f}".format(metrics.max_expense) }}</div>
+        <div class="kpi-sub">Filtered period</div>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="card">
+        <h2>Add New Expense</h2>
+        <form action="{{ url_for('add') }}" method="POST" class="form-grid">
+          <div>
+            <label for="date">Date</label>
+            <input type="date" id="date" name="date" value="{{ today }}" required />
+          </div>
+          <div>
+            <label for="category">Category</label>
+            <select id="category" name="category">
+              {% for cat in categories %}
+                <option value="{{ cat }}">{{ cat }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="payment_method">Payment Method</label>
+            <select id="payment_method" name="payment_method">
+              {% for pm in payment_methods %}
+                <option value="{{ pm }}">{{ pm }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="amount">Amount (₹)</label>
+            <input type="number" id="amount" name="amount" step="0.01" min="0.01" placeholder="500.00" required />
+          </div>
+          <div style="grid-column: 1 / -1;">
+            <label for="description">Description</label>
+            <input type="text" id="description" name="description" placeholder="e.g., Grocery shopping" required />
+          </div>
+          <div>
+            <button type="submit" class="btn btn-primary">Add Expense</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Filter Dashboard</h2>
+        <form action="{{ url_for('index') }}" method="GET" class="form-grid">
+          <div>
+            <label for="filter_category">Category</label>
+            <select id="filter_category" name="category">
+              <option value="All" {% if selected_category == 'All' %}selected{% endif %}>All Categories</option>
+              {% for cat in categories %}
+                <option value="{{ cat }}" {% if selected_category == cat %}selected{% endif %}>{{ cat }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="start_date">Start Date</label>
+            <input type="date" id="start_date" name="start_date" value="{{ start_date }}" />
+          </div>
+          <div>
+            <label for="end_date">End Date</label>
+            <input type="date" id="end_date" name="end_date" value="{{ end_date }}" />
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button type="submit" class="btn btn-primary">Apply</button>
+            <a href="{{ url_for('index') }}" class="btn btn-outline">Reset</a>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <section class="charts-grid">
+      <div class="card chart-card">
+        <img src="{{ url_for('static', filename='charts/' + charts.category) }}" alt="Spending by Category" />
+      </div>
+      <div class="card chart-card">
+        <img src="{{ url_for('static', filename='charts/' + charts.monthly) }}" alt="Monthly Expense Trend" />
+      </div>
+      <div class="card chart-card">
+        <img src="{{ url_for('static', filename='charts/' + charts.payment) }}" alt="Spending by Payment Method" />
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="card">
+        <h2>Category Breakdown</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th class="num">Txns</th>
+                <th class="num">Total (₹)</th>
+                <th class="num">Share</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in breakdown %}
+                <tr>
+                  <td>{{ row.Category }}</td>
+                  <td class="num">{{ row.Count }}</td>
+                  <td class="num">{{ "{:,.2f}".format(row.Total) }}</td>
+                  <td class="num">{{ row.Share }}%</td>
+                </tr>
+              {% else %}
+                <tr><td colspan="4">No matching records.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Recent Expenses</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Category</th>
+                <th>Description</th>
+                <th>Method</th>
+                <th class="num">Amount (₹)</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in records %}
+                <tr>
+                  <td>{{ item.Date }}</td>
+                  <td>{{ item.Category }}</td>
+                  <td>{{ item.Description }}</td>
+                  <td>{{ item.Payment_Method }}</td>
+                  <td class="num">{{ "{:,.2f}".format(item.Amount) }}</td>
+                  <td>
+                    <form action="{{ url_for('delete', row_id=item.Row_ID) }}" method="POST">
+                      <button type="submit" class="btn btn-danger">Delete</button>
+                    </form>
+                  </td>
+                </tr>
+              {% else %}
+                <tr><td colspan="6">No expenses recorded yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>
